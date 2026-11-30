@@ -353,7 +353,8 @@ app.post("/worker/candidates",asyncRoute(async(req,res)=>{
   "nih":["nih.gov"],
   "u.s. fish & wildlife service":["fws.gov"],
   "u.s. national science foundation":["nsf.gov"],
-  "u.s. department of energy":["energy.gov"]
+  "u.s. department of energy":["energy.gov"],
+  "wikinews":["en.wikinews.org"]
  };
  const domains=officialSource[publisher]||[];
  const trusted=url.protocol==="https:"&&!url.username&&!url.password
@@ -366,6 +367,7 @@ app.post("/worker/candidates",asyncRoute(async(req,res)=>{
   // Do not auto-publish third-party photos or remotely hosted imagery.
   &&story.image_url==="";
  if(!trusted||!quality)return res.status(422).json({error:"Story does not meet automatic-publication requirements"});
+ if(req.query.validate_only==="1")return send(res,{approval:"validated_only",news_id:story.news_id});
  const record=await sheet("addNews",{...story,approval_status:"pending",actor_id:"research-worker"});
  // Respect existing approved/rejected rows; don't reverse explicit editorial decisions.
  if(record?.duplicate){
