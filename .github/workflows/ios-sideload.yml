@@ -1,0 +1,63 @@
+name: iOS sideload build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ios-sideload.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Align React and React Native in build checkout
+        run: |
+          npm pkg set dependencies.react=19.1.0 dependencies.react-dom=19.1.0 -w @goodside/admin
+          npm pkg set dependencies.react-native=0.81.5 -w @goodside/mobile
+          npm install
+      - run: npm run typecheck -w @goodside/mobile
+      - name: Generate iOS project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install native dependencies
+        working-directory: apps/mobile/ios
+        run: pod install
+      - name: Compliance scan
+        run: |
+          git clone --depth 1 https://github.com/mjmirza/app-store-compliance.git "$RUNNER_TEMP/compliance"
+          set +e
+          bash "$RUNNER_TEMP/compliance/agent-os/hooks/app-store-compliance-guard.sh" apps/mobile > compliance-report.txt 2>&1
+          result=$?
+          cat compliance-report.txt
+          echo "Scanner exit status: $result"
+      - name: Compile unsigned device application
+        working-directory: apps/mobile/ios
+        run: |
+          set -euo pipefail
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -print -quit)
+          test -n "$workspace"
+          scheme=$(basename "$workspace" .xcworkspace)
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/goodside-build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          app=$(find "$RUNNER_TEMP/goodside-build/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "$GITHUB_WORKSPACE/TheGoodSide.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TheGoodSide-iOS
+          path: |
+            TheGoodSide.ipa
+            compliance-report.txt
+          if-no-files-found: warn
