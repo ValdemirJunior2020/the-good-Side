@@ -350,7 +350,10 @@ app.post("/worker/candidates",asyncRoute(async(req,res)=>{
   "nasa":["nasa.gov"],
   "noaa":["noaa.gov"],
   "usgs":["usgs.gov"],
-  "nih":["nih.gov"]
+  "nih":["nih.gov"],
+  "u.s. fish & wildlife service":["fws.gov"],
+  "u.s. national science foundation":["nsf.gov"],
+  "u.s. department of energy":["energy.gov"]
  };
  const domains=officialSource[publisher]||[];
  const trusted=url.protocol==="https:"&&!url.username&&!url.password
