@@ -1,4 +1,4 @@
-# Local AIHOT + Ollama importer; retain the existing 30-minute Windows Scheduled Task.
+# Autonomous web research; retain the existing 30-minute Windows Scheduled Task.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $log = Join-Path $root "goodside-import.log"
@@ -11,10 +11,11 @@ try {
   try {
     Add-Content -LiteralPath $log -Value ("Import start: {0}" -f (Get-Date -Format o))
     if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw "npm.cmd missing from PATH" }
-    & npm.cmd run aihot:import *>> $log
+    & npm.cmd run web:research -w @goodside/research *>> $log
     $exitCode = $LASTEXITCODE
     Add-Content -LiteralPath $log -Value ("Import finished: {0}; exit={1}" -f (Get-Date -Format o), $exitCode)
   } finally { Pop-Location }
+  exit $exitCode
 } catch {
   Add-Content -LiteralPath $log -Value ("Importer ERROR: {0}" -f $_.Exception.Message)
   throw
