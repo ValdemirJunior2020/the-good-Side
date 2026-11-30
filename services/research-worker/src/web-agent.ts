@@ -4,7 +4,7 @@ import {readFile,writeFile,mkdir} from "node:fs/promises";
 import {join} from "node:path";
 
 const sources=[
- {publisher:"NASA",domain:"nasa.gov",pages:["https://www.nasa.gov/news/releases/","https://www.nasa.gov/news/"]},
+ {publisher:"NASA",domain:"nasa.gov",pages:["https://www.nasa.gov/news-release/","https://www.nasa.gov/news/"]},
  {publisher:"NOAA",domain:"noaa.gov",pages:["https://www.noaa.gov/news"]},
  {publisher:"USGS",domain:"usgs.gov",pages:["https://www.usgs.gov/news"]},
  {publisher:"NIH",domain:"nih.gov",pages:["https://www.nih.gov/news-events/news-releases"]}
@@ -50,8 +50,8 @@ async function run(){
  const stats={discovered:0,evaluated:0,approved:0,duplicates:0,rejected:0,failed:0,sourcesReached:0};
  const candidates=new Map<string,Source>();
  const search=process.env.SEARXNG_URL;
- if(search){for(const topic of ["animal rescue conservation success","scientific discovery community progress","medical research achievement"]){try{const u=new URL("/search",search);u.searchParams.set("q",topic+" (site:nasa.gov OR site:noaa.gov OR site:usgs.gov OR site:nih.gov)");u.searchParams.set("format","json");const r=await request(u.href);if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json() as {results?:{url:string}[]};for(const item of data.results||[]){try{const link=new URL(item.url);const source=sources.find(s=>allowed(link,s));if(source)candidates.set(canonical(link),source)}catch{}}}catch(e){console.warn("Search unavailable:",String(e))}}}
- for(const source of sources){for(const url of source.pages){try{console.log("Discovering:",source.publisher,url);const p=await page(url,source);stats.sourcesReached++;let count=0;for(const m of p.html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["']/gi)){try{const u=new URL(m[1].replace(/&amp;/g,"&"),p.url);if(!allowed(u,source)||!/(news|release|article|feature|story)/i.test(u.pathname)||u.pathname.split("/").filter(Boolean).length<2||/\.(pdf|jpg|png|xml)$/i.test(u.pathname))continue;candidates.set(canonical(u),source);if(++count>=35)break}catch{}}}catch(e){console.warn("Source unavailable:",source.publisher,String(e))}}}
+ if(search){for(const topic of ["animal rescue conservation success","scientific discovery community progress","medical research achievement"]){try{const u=new URL("/search",search);u.searchParams.set("q",topic+" (site:nasa.gov OR site:noaa.gov OR site:usgs.gov OR site:nih.gov)");u.searchParams.set("format","json");const r=await request(u.href);if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json() as {results?:{url:string}[]};for(const item of data.results||[]){try{const link=new URL(item.url);const source=sources.find(s=>allowed(link,s));if(source)candidates.set(canonical(link),source)}catch{}}}catch(e){console.log("Search unavailable:",String(e))}}}
+ for(const source of sources){for(const url of source.pages){try{console.log("Discovering:",source.publisher,url);const p=await page(url,source);stats.sourcesReached++;let count=0;for(const m of p.html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["']/gi)){try{const u=new URL(m[1].replace(/&amp;/g,"&"),p.url);if(!allowed(u,source)||!/(news|release|article|feature|story)/i.test(u.pathname)||u.pathname.split("/").filter(Boolean).length<2||/\.(pdf|jpg|png|xml)$/i.test(u.pathname))continue;candidates.set(canonical(u),source);if(++count>=35)break}catch{}}}catch(e){console.log("Source unavailable:",source.publisher,String(e))}}}
  stats.discovered=candidates.size;
  let attempted=0;const limit=24;
  for(const [url,source] of candidates){if(seen[hash(url)]){stats.duplicates++;continue}if(attempted++>=limit)break;
@@ -63,7 +63,7 @@ async function run(){
  if(dry){console.log("DRY RUN candidate:",a.title);continue}
  const payload={news_id:hash(p.url).slice(0,24),title:a.title.slice(0,300),summary:d.summary.slice(0,400),full_summary:d.summary.slice(0,400),category:d.category,publisher:source.publisher,original_url:p.url,source_published_at:new Date(date).toISOString(),content_hash:hash(a.title.toLowerCase().replace(/[^a-z0-9]/g,"")),confidence_score:d.confidence,positivity_score:d.positivity,language:"en",country:"",image_url:""};
  const saved=await request(api+"/worker/candidates",{method:"POST",headers:{"content-type":"application/json","x-worker-key":key},body:JSON.stringify(payload)});if(!saved.ok)throw Error("Submission HTTP "+saved.status);const data=await saved.json() as {data?:{duplicate?:boolean;approval?:string}};if(data.data?.duplicate)stats.duplicates++;else if(data.data?.approval==="approved")stats.approved++;console.log("Submission:",data.data?.approval||"unknown");seen[hash(url)]=Date.now();
- }catch(e){stats.failed++;console.warn("Candidate failed:",String(e))}
+ }catch(e){stats.failed++;console.log("Candidate failed:",String(e))}
  }
  if(!dry){await mkdir("data",{recursive:true});await writeFile(path,JSON.stringify(seen))}
  console.log(JSON.stringify({source:"web-agent",...stats,dryRun:dry}));if(!stats.sourcesReached||stats.failed)process.exitCode=1;
