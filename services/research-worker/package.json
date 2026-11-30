@@ -9,7 +9,8 @@
     "aihot:import": "tsx src/aihot.ts",
     "test": "node --import tsx --test src/*.test.ts",
     "google:discover": "tsx src/google-news.ts",
-    "recipes:discover": "tsx src/recipe-worker.ts"
+    "recipes:discover": "tsx src/recipe-worker.ts",
+    "web:research": "tsx src/web-agent.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
