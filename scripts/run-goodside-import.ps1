@@ -11,8 +11,12 @@ try {
   try {
     Add-Content -LiteralPath $log -Value ("Import start: {0}" -f (Get-Date -Format o))
     if (-not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw "npm.cmd missing from PATH" }
-    & npm.cmd run web:research -w @goodside/research *>> $log
-    $exitCode = $LASTEXITCODE
+    $previousPreference = $ErrorActionPreference
+    try {
+      $ErrorActionPreference = "Continue"
+      & npm.cmd run web:research -w @goodside/research 2>&1 | ForEach-Object { Add-Content -LiteralPath $log -Value "$_" }
+      $exitCode = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $previousPreference }
     Add-Content -LiteralPath $log -Value ("Import finished: {0}; exit={1}" -f (Get-Date -Format o), $exitCode)
   } finally { Pop-Location }
   exit $exitCode
