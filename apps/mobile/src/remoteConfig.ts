@@ -35,7 +35,7 @@ async function personal<T>(route:string,token:string,method="GET",body?:unknown)
  };
  const initial=await auth.getFreshToken()||token;
  let result=await request(initial);
- if(result.status===401&&(owner.provider==="email"||owner.provider==="apple")){
+ if(result.status===401&&Boolean(owner.refreshToken)){
   if(!sameAccount())throw Error("Your account changed. Please retry.");
   const fresh=auth.currentUser?.token!==initial?auth.currentUser?.token:await auth.getFreshToken(true);
   if(fresh)result=await request(fresh);
