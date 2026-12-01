@@ -61,8 +61,8 @@ async function run(){
  const offset=Math.floor(Date.now()/1800000)%topics.length;
  let searchReached=0,searchHits=0,externalLeads=0;
  const leads:Array<{title:string,url:string,topic:string,snippet:string}>=[];
- for(let i=0;i<4;i++){
-  const topic=topics[(offset+i)%topics.length]+(i>=4?" site:en.wikinews.org":"");
+ for(let i=0;i<6;i++){
+  const topic=topics[(offset+i)%topics.length]+" news"+(i===4?" site:gov":i===5?" site:nih.gov OR site:nsf.gov OR site:nasa.gov":"");
   try{
    console.log("Searching web:",topic);
    const u=new URL("/search",search);u.searchParams.set("q",topic);u.searchParams.set("format","json");u.searchParams.set("time_range","month");u.searchParams.set("language","en-US");
@@ -81,7 +81,9 @@ async function run(){
  if(leads.length&&!dry){await mkdir("data",{recursive:true});await writeFile(join("data","web-search-leads.json"),JSON.stringify([...new Map(leads.map(l=>[l.url,l])).values()],null,2))}
  const externalUnique=[...new Map(leads.map(l=>[l.url,l])).values()];
  const shortlisted:Array<{title:string,url:string,topic:string}>=[];let externalScreened=0,externalScreenFailures=0;
- for(const lead of externalUnique.slice(0,24)){
+ const byTopic=new Map<string,typeof externalUnique>();for(const lead of externalUnique){const group=byTopic.get(lead.topic)||[];group.push(lead);byTopic.set(lead.topic,group)}
+ const fairLeads:typeof externalUnique=[];while([...byTopic.values()].some(g=>g.length)){for(const group of byTopic.values()){const next=group.shift();if(next)fairLeads.push(next)}}
+ for(const lead of fairLeads.slice(0,24)){
   if(!lead.title||!lead.snippet)continue;
   try{
    console.log("Screening external lead:",lead.title,"|",lead.url);
@@ -93,8 +95,9 @@ async function run(){
  }
  if(!dry&&shortlisted.length){await mkdir("data",{recursive:true});await writeFile(join("data","web-search-shortlist.json"),JSON.stringify(shortlisted,null,2))}
  console.log(JSON.stringify({searchReached,searchHits,externalLeads,externalScreened,externalShortlisted:shortlisted.length,externalScreenFailures,note:"External leads are unverified and not eligible for automatic publication"}));
- for(const source of (candidates.size>0?[]:sources)){for(const url of source.pages){try{console.log("Discovering:",source.publisher,url);const p=await page(url,source);stats.sourcesReached++;let count=0;for(const m of p.html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["']/gi)){try{const u=new URL(m[1].replace(/&amp;/g,"&"),p.url);if(!allowed(u,source)||!/(news|release|article|feature|story)/i.test(u.pathname)||/\/(page|listings|category|tag|archive)(\/|$)/i.test(u.pathname)||/\/\d+\/?$/.test(u.pathname)||u.pathname.split("/").filter(Boolean).length<2||/\.(pdf|jpg|png|xml)$/i.test(u.pathname))continue;candidates.set(canonical(u),source);if(++count>=35)break}catch{}}}catch(e){console.log("Source unavailable:",source.publisher,String(e))}}}
+ for(const source of sources){for(const url of source.pages){try{console.log("Discovering:",source.publisher,url);const p=await page(url,source);stats.sourcesReached++;let count=0;for(const m of p.html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["']/gi)){try{const u=new URL(m[1].replace(/&amp;/g,"&"),p.url);if(!allowed(u,source)||!/(news|release|article|feature|story)/i.test(u.pathname)||/\/(page|listings|category|tag|archive)(\/|$)/i.test(u.pathname)||/\/\d+\/?$/.test(u.pathname)||u.pathname.split("/").filter(Boolean).length<2||/\.(pdf|jpg|png|xml)$/i.test(u.pathname))continue;candidates.set(canonical(u),source);if(++count>=35)break}catch{}}}catch(e){console.log("Source unavailable:",source.publisher,String(e))}}}
  stats.discovered=candidates.size;
+ console.log("Eligible original article candidates:",stats.discovered,"| publisher pages reached:",stats.sourcesReached);
  let attempted=0;const limit=24;
  const groups=new Map<string,Array<[string,Source]>>();for(const pair of candidates){const key=pair[1].domain;const group=groups.get(key)||[];group.push(pair);groups.set(key,group)}
  const balanced:Array<[string,Source]>=[];while([...groups.values()].some(g=>g.length)){for(const g of groups.values()){const next=g.shift();if(next)balanced.push(next)}}
