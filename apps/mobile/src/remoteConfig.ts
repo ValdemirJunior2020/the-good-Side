@@ -1,3 +1,4 @@
+import {auth} from "./client";
 // Read-only public config from the administrator-controlled Supabase service.
 // No privileged keys or admin operations are available from the mobile app.
 const ROOT="https://tqdqekxvisgmotibjiwb.supabase.co/functions/v1/goodside-admin";
@@ -19,33 +20,39 @@ export async function getPublicSettings():Promise<Record<string,string>>{
 export async function getPublicAvatars():Promise<GalleryAvatar[]>{
  return get<GalleryAvatar[]>("public-avatars");
 }
+// Personal requests must use the same rotating session as the main API.
+async function personal<T>(route:string,token:string,method="GET",body?:unknown):Promise<T>{
+ const owner=auth.currentUser;
+ if(!owner)throw Error("Sign in to continue.");
+ const sameAccount=()=>auth.currentUser?.email===owner.email&&auth.currentUser?.provider===owner.provider;
+ const request=async(accessToken:string)=>{
+  if(!sameAccount())throw Error("Your account changed. Please retry.");
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{
+   const r=await fetch(ROOT+"?route="+encodeURIComponent(route),{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});
+   return {status:r.status,response:await r.json() as {ok:boolean;data:T;error?:string}};
+  }finally{clearTimeout(timer)}
+ };
+ const initial=await auth.getFreshToken()||token;
+ let result=await request(initial);
+ if(result.status===401&&(owner.provider==="email"||owner.provider==="apple")){
+  if(!sameAccount())throw Error("Your account changed. Please retry.");
+  const fresh=auth.currentUser?.token!==initial?auth.currentUser?.token:await auth.getFreshToken(true);
+  if(fresh)result=await request(fresh);
+ }
+ if(!sameAccount())throw Error("Your account changed. Please retry.");
+ if(result.status===401)throw Error(owner.provider==="google"?"Your Google session has expired or could not be verified. Reconnect your account once to save changes.":"Your account could not be verified. Please reconnect if the problem persists.");
+ if(result.status>=400||!result.response.ok)throw Error(result.response.error||"Unable to update your account.");
+ return result.response.data;
+}
 export async function getPersonalAvatar(token:string):Promise<string|null>{
- const value=await get<{image_url:string|null}>("my-avatar",token);
- return value.image_url;
+ return (await personal<{image_url:string|null}>("my-avatar",token)).image_url;
 }
-
 export async function savePersonalAvatar(token:string,avatarId:string):Promise<{avatar_id:string;image_url:string}>{
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
- try{
-  const r=await fetch(ROOT+"?route=my-avatar",{
-   method:"POST",
-   headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
-   body:JSON.stringify({avatar_id:avatarId}),
-   signal:controller.signal
-  });
-  const response=await r.json() as {ok:boolean;data?:{avatar_id:string;image_url:string};error?:string};
-  if(!r.ok||!response.ok||!response.data?.image_url)throw Error(response.error||"Unable to save your avatar");
-  return response.data;
- }catch(error){
-  if(controller.signal.aborted)throw Error("The avatar service timed out. Please try again.");
-  throw error;
- }finally{clearTimeout(timer)}
+ return personal("my-avatar",token,"POST",{avatar_id:avatarId});
 }
-
 export async function clearPersonalAvatar(token:string):Promise<void>{
- const r=await fetch(ROOT+"?route=my-avatar",{method:"DELETE",headers:{Authorization:"Bearer "+token}});
- const response=await r.json() as {ok:boolean;error?:string};
- if(!r.ok||!response.ok)throw Error(response.error||"Unable to clear custom avatar");
+ await personal("my-avatar",token,"DELETE");
 }
 
 export async function syncManagedProfile(token:string,display_name:string):Promise<void>{
