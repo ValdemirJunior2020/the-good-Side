@@ -16,7 +16,8 @@ WebBrowser.maybeCompleteAuthSession();
 const ink="#301E2C";
 function GoogleButton(){
  const [error,setError]=useState(""),[busy,setBusy]=useState(false);
- const [request,response,promptAsync]=Google.useIdTokenAuthRequest({
+ const [request,response,promptAsync]=Google.useAuthRequest({
+  ...(Platform.OS==="web"?{responseType:"id_token" as any}:{extraParams:{access_type:"offline",prompt:"consent"},shouldAutoExchangeCode:true}),
   clientId:process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID||"",
   iosClientId:process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID||"",
   androidClientId:process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID||"",
@@ -25,12 +26,12 @@ function GoogleButton(){
  useEffect(()=>{
   if(response?.type!=="success")return;
   const token=response.params?.id_token||response.authentication?.idToken;
-  if(!token){setError("Google did not return an ID token");return}
+  if(!token){if(response.params?.code&&!response.authentication)return;setError("Google did not return an ID token");return}
   setBusy(true);
   (async()=>{
    const payload=JSON.parse(decodeJwtPayload(token)) as {email?:string;name?:string};
    // The API independently verifies Google's signature and audience.
-   await auth.signIn(token,{email:payload.email||"",displayName:payload.name||""});
+   await auth.signIn(token,{email:payload.email||"",displayName:payload.name||""},{refreshToken:response.authentication?.refreshToken,clientId:request?.clientId,expiresIn:response.authentication?.expiresIn});
    await api("/me",json({display_name:payload.name||payload.email?.split("@")[0]||"Friend",timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC",preferred_language:"en"}),true);
    await syncManagedProfile(token,payload.name||payload.email?.split("@")[0]||"Friend").catch(()=>{});
    router.replace("/categories");
