@@ -1,10 +1,11 @@
+import {refreshAsync} from "expo-auth-session";
 import {Platform} from "react-native";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {emailAuth,type EmailTokenResponse} from "./emailAuth";
 const API_URL=process.env.EXPO_PUBLIC_API_URL||"";
 const KEY="goodside_google_session"; // Retain existing storage key for migration.
-export type Session={token:string;email:string;displayName:string;provider?:"google"|"email"|"apple";refreshToken?:string;expiresAt?:number};
+export type Session={token:string;email:string;displayName:string;provider?:"google"|"email"|"apple";refreshToken?:string;expiresAt?:number;googleClientId?:string};
 let current:Session|null=null;
 let loaded=false;
 const listeners=new Set<(session:Session|null)=>void>();
@@ -22,7 +23,7 @@ function refreshInvalid(error:unknown){
 // Deduplicate concurrent refreshes: rotating a refresh token more than once can invalidate the session.
 async function renewSession(force=false):Promise<string|null>{
  if(!current)return null;
- if(current.provider!=="email"&&current.provider!=="apple")return current.token;
+ if(current.provider!=="email"&&current.provider!=="apple"&&current.provider!=="google")return current.token;
  if(!current.refreshToken)return current.token;
  if(!force&&current.expiresAt&&Date.now()<current.expiresAt-90_000)return current.token;
  if(refreshing)return refreshing;
@@ -30,7 +31,7 @@ async function renewSession(force=false):Promise<string|null>{
   const old=current;
   if(!old?.refreshToken)return null;
   try{
-   const data=await emailAuth.refresh(old.refreshToken);
+   const data=old.provider==="google"?await (async()=>{if(!old.googleClientId)throw Error("Google session requires reconnection");const result=await refreshAsync({clientId:old.googleClientId,refreshToken:old.refreshToken},{tokenEndpoint:"https://oauth2.googleapis.com/token"});if(!result.idToken)throw Error("Google did not renew identity token");return {access_token:result.idToken,refresh_token:result.refreshToken||old.refreshToken,expires_in:result.expiresIn||3600}})():await emailAuth.refresh(old.refreshToken);
    if(!data.access_token||!data.refresh_token)throw Error("Could not refresh your account.");
    // Do not overwrite a session if the user signed out or switched accounts while the request was in flight.
    if(current!==old)return current?.token||null;
@@ -61,10 +62,10 @@ export const auth={
   }
   emit();
   // Refresh independently so a temporarily unreachable auth server doesn't erase the session.
-  if(current?.provider==="email"||current?.provider==="apple")void renewSession().catch(()=>{});
+  if(current?.refreshToken)void renewSession().catch(()=>{});
  },
- async signIn(token:string,user:{email:string;displayName:string}){
-  current={token,email:user.email,displayName:user.displayName,provider:"google"};await storeSession(current);emit()
+ async signIn(token:string,user:{email:string;displayName:string},google?:{refreshToken?:string;clientId?:string;expiresIn?:number}){
+  current={token,email:user.email,displayName:user.displayName,provider:"google",refreshToken:google?.refreshToken,googleClientId:google?.clientId,expiresAt:Date.now()+(google?.expiresIn||3600)*1000};await storeSession(current);emit()
  },
  async signInWithEmail(data:EmailTokenResponse,displayName="",email=""){
   if(!data.access_token||!data.refresh_token)throw Error("Confirm your email address before signing in.");
@@ -105,7 +106,7 @@ export async function api<T>(path:string,options:RequestInit={},authenticated=fa
   return first.body.data as T;
  }
  // If the access token expired between checks, refresh and retry exactly once.
- if(auth.currentUser?.provider==="email"||auth.currentUser?.provider==="apple"){
+ if(auth.currentUser?.refreshToken){
   // Another request may already have refreshed the rotating token.
   // Reuse that newer token instead of invalidating it with a second refresh.
   const fresh=auth.currentUser?.token&&auth.currentUser.token!==requestToken
