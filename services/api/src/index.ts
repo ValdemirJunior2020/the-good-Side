@@ -30,7 +30,7 @@ app.use(cors({origin:allowedOrigins.length?allowedOrigins:false}));
 console.log("Good Side API CORS configured for",allowedOrigins.length,"origin(s)");
 app.use(rateLimit({windowMs:60000,limit:90,standardHeaders:"draft-7",legacyHeaders:false}));
 const configuredSound=String(process.env.PUSH_SOUND_NAME||"");
-const pushSound=/^[a-z0-9_-]+\\.(wav|caf|aiff)$/i.test(configuredSound)?configuredSound:"default";
+const pushSound=/^[a-z0-9_-]+\.(wav|caf|aiff)$/i.test(configuredSound)?configuredSound:"default";
 const encryptionKey=process.env.PUSH_TOKEN_ENCRYPTION_KEY_BASE64?Buffer.from(process.env.PUSH_TOKEN_ENCRYPTION_KEY_BASE64,"base64"):null;
 type Authed=Request & {uid?:string;email?:string;admin?:boolean};
 const asyncRoute=(fn:(req:Authed,res:Response)=>Promise<unknown>)=>(req:Request,res:Response,next:NextFunction)=>Promise.resolve(fn(req as Authed,res)).catch(next);
