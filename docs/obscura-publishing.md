@@ -1,14 +1,14 @@
-# Obscura discovery → The Good Side (safe pilot)
+# Obscura → The Good Side (Ollama auto-approval)
 
-**Status: opt-in / pending-review only.** This adds an independent path beside AIHOT. It does not modify the existing AIHOT selected-items workflow, its automatic approval rules, the scheduled Windows task, Google Sheets structure, or the mobile app.
+This is a separate Obscura + Ollama news route **alongside** the existing AIHOT route. AIHOT behavior and existing Windows scheduled task are unchanged. No mobile changes.
 
-## Data flow
+## Flow
 
-Obscura website discovery → local Ollama screening → `world-research-last.json` → `world-submit.ts --submit` → authenticated `POST /worker/world-candidates` → existing Google Sheets `addNews` with `approval_status: pending` → existing admin editorial approval → public `/news` → iOS app.
+Obscura browses approved publisher sites → local Ollama screens → local report → `world-submit.ts --submit` → authenticated `POST /worker/world-candidates` → backend **independently** verifies publisher host/path, positive scores (both ≥85), freshness (14 days), headline exclusion rules and content ID → Google Sheets `addNews` → `setNewsStatus(approved)` with `ollama-obscura-auto-editor` → public API `/news` → iOS app.
 
-The research worker does not publish. The new API endpoint does not call `setNewsStatus`. An administrator must approve a story before the public feed can show it.
+Previously rejected stories remain rejected; duplicates already approved remain approved. No manual approval is required for newly qualifying stories. Model screening is not independent verification: restrictive source, recency and content checks still apply.
 
-## Test on Windows (from repo root)
+## Run on Windows
 
 ```powershell
 cd "C:\Users\nobody\Desktop\the-good-Side"
@@ -19,27 +19,27 @@ npm test -w @goodside/research
 npx tsx services/research-worker/src/world-submit.ts
 ```
 
-The last command is a **preview**. It reads the latest saved JSON report, prints eligible story titles, and sends no requests. Existing server with `npm run dev -w @goodside/api` must reload the changed API code before the next stage.
+The last command is preview only.
 
-## Opt-in pending submission
-
-After reviewing preview output and ensuring the updated API is running locally:
+To submit the current *saved report* (not a new crawl) to the **running, updated** API:
 
 ```powershell
 cd "C:\Users\nobody\Desktop\the-good-Side"
 npx tsx services/research-worker/src/world-submit.ts --submit
 ```
 
-The submit command uses the existing `RESEARCH_WORKER_KEY` and `API_URL` environment variables (default API URL `http://127.0.0.1:8788`); it refuses remote API URLs unless `WORLD_ALLOW_REMOTE_API=true` is explicitly set. Never put the worker key in a command, report, or Git repository.
+The command now looks for `RESEARCH_WORKER_KEY` in the worker's own `.env`, repo-root `.env`, and (only if missing) the API's local `.env`; it reads **only that key** from the API config. The key must match the running API's configured key. Never share the value.
 
-Check the existing admin pending-news interface. Approval, not submission, makes the article visible in `/news`.
+If the API is running without watch/reload, restart its existing Node process to load the new endpoint. The API uses local `http://127.0.0.1:8788` by default; remote API use is disabled unless `WORLD_ALLOW_REMOTE_API=true` is explicitly set.
 
-## Restrictions
+Check `http://127.0.0.1:8788/news` or the existing app for the approved articles. No mobile rebuild is necessary if the same backend serves the mobile app.
 
-- Only six explicit publisher identities and their approved HTTPS article URL paths qualify.
-- Article dates must be within 14 days; Obscura metadata + displayed ASPCA dates remain the source of truth.
-- Confidence and positivity must each be at least 85/100; misleading tragedy and unfinished-plan headlines are blocked.
-- The API independently repeats hostname, category, article path, hash, freshness, and headline checks.
-- Local model scores are *not* factual verification; human editorial review remains required.
-- Existing `world-research-seen.json` remains unchanged by submitting a report; report preview can be rerun without re-crawling sources.
-- No automatic scheduling is added in this pilot.
+This pilot does **not yet schedule** the Obscura scan: only the existing AIHOT schedule is unchanged. Add recurring scheduling separately after successful end-to-end delivery.
+
+## Safeguards
+
+- Exact approved publisher identities and HTTPS hosts/path prefixes.
+- 14-day freshness required, valid original publication date.
+- Ollama confidence and positivity at least 85/100; exclude tragedy headlines, incomplete plans, and speculative drafts.
+- Existing rejections are not overwritten and duplicate IDs remain stable.
+- The mobile app sees articles only if its configured API is reading the same database.
