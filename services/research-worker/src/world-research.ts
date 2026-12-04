@@ -50,15 +50,39 @@ export function discoverHtmlLinks(html:string,source:Source):string[]{
  return discoverLinks(links.join("\n"),source);
 }
 export function prioritizeLinks(links:string[],source:Source,now=Date.now(),days=14):string[]{
- // URL date may help order visits, but never serves as publication-date proof.
+ // URL heuristics only prioritize review; they never prove freshness or positivity.
  const rank=(url:string)=>{
-  if(source.id!=="fws")return 0;
-  const m=new URL(url).pathname.match(/\/(20\d{2})-(\d{2})(?:\/|$)/);
-  if(!m)return 1;
-  const t=Date.UTC(Number(m[1]),Number(m[2])-1,1);
-  return Number.isFinite(t)&&t<=now&&t>=now-(days+31)*86400000?0:2;
+  const path=new URL(url).pathname.toLowerCase();
+  if(source.id==="fws"){
+   const m=path.match(/\/(20\d{2})-(\d{2})(?:\/|$)/);
+   if(!m)return 1;
+   const t=Date.UTC(Number(m[1]),Number(m[2])-1,1);
+   return Number.isFinite(t)&&t<=now&&t>=now-(days+31)*86400000?0:2;
+  }
+  if(source.id==="unicef"){
+   if(/airstrike|killed|deadly|war-|violence|suffering|crisis|emergency|attack/.test(path))return 2;
+   if(/improv|success|school|education|vaccin|recover|help|support|protect|milestone|progress|launch|deliver/.test(path))return 0;
+   return 1;
+  }
+  return 0;
  };
  return links.map((url,index)=>({url,index,rank:rank(url)})).sort((a,b)=>a.rank-b.rank||a.index-b.index).map(item=>item.url);
+}
+// NIH pages sometimes produce no links through headless extraction.
+// Only fetch the preapproved publisher listing; reject redirects and large bodies.
+async function nihDirectListing(source:Source):Promise<string>{
+ if(source.id!=="nih")return "";
+ const url=validatePublicNewsUrl(source.listing,source.hosts);
+ const res=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:"error",headers:{accept:"text/html"}});
+ if(!res.ok||!res.headers.get("content-type")?.includes("text/html"))return "";
+ if(Number(res.headers.get("content-length")||0)>2000000)return "";
+ const reader=res.body?.getReader();if(!reader)return "";
+ const chunks:Uint8Array[]=[];let bytes=0;
+ try{
+  while(true){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>2000000)throw Error("NIH listing too large");chunks.push(part.value);}
+ }finally{await reader.cancel().catch(()=>{});}
+ const merged=new Uint8Array(bytes);let offset=0;for(const part of chunks){merged.set(part,offset);offset+=part.length;}
+ return new TextDecoder().decode(merged);
 }
 function metadataValue(html:string,name:string):string {
  // Match the common publisher metadata orderings without requiring a browser DOM parser.
@@ -166,6 +190,12 @@ export async function runWorldResearch(){
     console.log(`[WorldResearch] ${source.publisher}: link dump empty; trying publisher HTML anchors`);
     const html=await fetchWithObscura(source.listing,{allowedHosts:source.hosts,dump:"html",timeoutSeconds:30});
     links=discoverHtmlLinks(html,source);
+   }
+   if(links.length===0&&source.id==="nih"){
+    try{
+     console.log("[WorldResearch] NIH: attempting direct HTTPS official listing");
+     links=discoverHtmlLinks(await nihDirectListing(source),source);
+    }catch(error){console.warn("[WorldResearch] NIH direct listing unavailable:",error instanceof Error?error.message:String(error));}
    }
    links=prioritizeLinks(links,source,Date.now(),maxAgeDays);
    report.discovered+=links.length;
