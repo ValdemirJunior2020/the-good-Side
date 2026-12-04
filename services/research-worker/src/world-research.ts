@@ -1,7 +1,8 @@
 import "dotenv/config";
 import {readFile, writeFile, mkdir} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
-import {resolve, join} from "node:path";
+import {join} from "node:path";
+import {pathToFileURL} from "node:url";
 import {fetchWithObscura, validatePublicNewsUrl} from "./obscura.js";
 
 export type Source={id:string;publisher:string;category:string;listing:string;hosts:string[];paths:string[];status:"research_only"|"approved"};
@@ -98,6 +99,7 @@ async function screen(title:string,evidence:string,publisher:string){
  }finally{clearTimeout(timer);}
 }
 export async function runWorldResearch(){
+ console.log("[WorldResearch] Starting READ-ONLY worldwide discovery",new Date().toISOString());
  const sources=JSON.parse(await readFile(sourcesPath,"utf8")) as Source[];
  const maxPerSource=Math.max(1,Math.min(5,Number(process.env.WORLD_RESEARCH_MAX_PER_SOURCE||2)));
  const maxAgeDays=Math.max(1,Math.min(30,Number(process.env.WORLD_RESEARCH_MAX_AGE_DAYS||14)));
@@ -108,14 +110,17 @@ export async function runWorldResearch(){
  for(const source of sources){
   if(source.status!=="research_only"&&source.status!=="approved")continue;
   report.sources++;
+  console.log(`[WorldResearch] ${report.sources}/${sources.length}: scanning ${source.publisher} (${source.category})`);
   try{
    const links=discoverLinks(await fetchWithObscura(source.listing,{allowedHosts:source.hosts,dump:"links",timeoutSeconds:30}),source);
    report.discovered+=links.length;
+   console.log(`[WorldResearch] ${source.publisher}: discovered ${links.length} matching URLs`);
    let visited=0;
    for(const link of links){
     if(visited>=maxPerSource)break;
     if(seen[link]||inRun.has(link)){report.duplicates++;continue;}
     inRun.add(link);visited++;
+    console.log(`[WorldResearch] ${source.publisher}: reading ${visited}/${maxPerSource} ${link}`);
     try{
      const html=await fetchWithObscura(link,{allowedHosts:source.hosts,dump:"html",timeoutSeconds:30});
      const meta=articleMetadata(html);
@@ -130,11 +135,13 @@ export async function runWorldResearch(){
      if(isErrorPage(body)||evidence.length<350||!evidence.toLowerCase().includes(meta.title.toLowerCase().slice(0,20))){
       report.unverified++;continue;
      }
+     console.log(`[WorldResearch] Ollama screening: ${meta.title.slice(0,95)}`);
      const decision=await screen(meta.title,evidence,source.publisher);
      report.screened++;
      const approved=decision.positive&&decision.confidence>=80&&decision.positivity>=80&&decision.summary.length>=35&&
       !/[\u3400-\u9fff]/u.test(decision.summary);
      report[approved?"candidates":"rejected"]++;
+     console.log(`[WorldResearch] ${approved?"CANDIDATE":"REJECTED"}: ${meta.title.slice(0,95)}`);
      report.findings.push({publisher:source.publisher,category:source.category,url:canonical,title:meta.title,publishedAt:meta.publishedAt,
       summary:decision.summary,confidence:decision.confidence,positivity:decision.positivity,verdict:approved?"candidate":"rejected",reason:decision.reason});
      seen[canonical]={checkedAt:new Date().toISOString(),status:approved?"candidate":"rejected"};
@@ -148,6 +155,6 @@ export async function runWorldResearch(){
  console.log(JSON.stringify(report,null,2));
  return report;
 }
-if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
  runWorldResearch().catch(error=>{console.error(error);process.exitCode=1;});
 }
