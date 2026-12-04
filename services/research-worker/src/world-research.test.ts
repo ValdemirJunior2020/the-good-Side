@@ -68,3 +68,13 @@ test("FWS prioritizes current dated paths but still includes undated paths",()=>
  const newer="https://www.fws.gov/press-release/2025-01/outdated";
  assert.deepEqual(prioritizeLinks([old,newer,recent],fws,Date.parse("2026-12-04T12:00:00Z")),[recent,old,newer]);
 });
+
+test("UNICEF constructive headlines take priority without bypassing editorial screening",()=>{
+ const unicef:Source={...source,id:"unicef",hosts:["unicef.org"],paths:["/press-releases/"]};
+ const links=[
+  "https://www.unicef.org/press-releases/deadly-airstrikes-worsen-crisis",
+  "https://www.unicef.org/press-releases/education-program-improves-access",
+  "https://www.unicef.org/press-releases/other-update"
+ ];
+ assert.deepEqual(prioritizeLinks(links,unicef),[links[1],links[2],links[0]]);
+});
