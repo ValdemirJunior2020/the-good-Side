@@ -172,7 +172,7 @@ export async function runWorldResearch(){
       !/[\u3400-\u9fff]/u.test(decision.summary);
      report[approved?"candidates":"rejected"]++;
      console.log(`[WorldResearch] ${approved?"CANDIDATE":"REJECTED"}: ${meta.title.slice(0,95)}`);
-     report.findings.push({publisher:source.publisher,category:source.category,url:canonical,title:meta.title,publishedAt:meta.publishedAt,
+     report.findings.push({publisher:source.publisher,category:source.category,url:canonical,title:meta.title,publishedAt,
       summary:decision.summary,confidence:decision.confidence,positivity:decision.positivity,verdict:approved?"candidate":"rejected",reason:decision.reason});
      seen[canonical]={checkedAt:new Date().toISOString(),status:approved?"candidate":"rejected"};
     }catch(error){report.failures++;console.error("Article:",source.id,link,error instanceof Error?error.message:String(error));}
