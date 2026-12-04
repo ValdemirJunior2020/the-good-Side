@@ -65,8 +65,9 @@ export function articleMetadata(html:string){
 // standalone date close to the headline; never mine dates from story paragraphs.
 export function aspcaVisiblePublishedDate(text:string,title:string):string{
  const lines=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).slice(0,18);
- const headline=title.replace(/\s+-\s+ASPCA\s*$/i,"").slice(0,20).toLowerCase();
- const titleIndex=lines.findIndex(line=>line.toLowerCase().includes(headline));
+ const firstWord=title.match(/[a-z0-9]{4,}/i)?.[0]?.toLowerCase()||"";
+ // Some publishers return mojibake punctuation; anchor on the headline\u0027s first substantive word.
+ const titleIndex=firstWord?lines.findIndex(line=>line.toLowerCase().includes(firstWord)):-1;
  if(titleIndex<0||titleIndex>10)return "";
  for(const line of lines.slice(titleIndex+1,titleIndex+7)){
   const match=line.match(/^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(20\d{2})$/i);
