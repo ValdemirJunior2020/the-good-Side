@@ -1,0 +1,89 @@
+[
+  {
+    "id": "nasa",
+    "publisher": "NASA",
+    "category": "science",
+    "listing": "https://www.nasa.gov/news/recently-published/",
+    "hosts": [
+      "nasa.gov",
+      "science.nasa.gov"
+    ],
+    "paths": [
+      "/blogs/",
+      "/general/",
+      "/missions/",
+      "/science-research/"
+    ],
+    "status": "research_only"
+  },
+  {
+    "id": "nih",
+    "publisher": "NIH",
+    "category": "medical",
+    "listing": "https://www.nih.gov/news-events/news-releases",
+    "hosts": [
+      "nih.gov"
+    ],
+    "paths": [
+      "/news-events/news-releases/"
+    ],
+    "status": "research_only"
+  },
+  {
+    "id": "noaa",
+    "publisher": "NOAA",
+    "category": "environment",
+    "listing": "https://www.noaa.gov/news-releases",
+    "hosts": [
+      "noaa.gov"
+    ],
+    "paths": [
+      "/news-release/",
+      "/news/"
+    ],
+    "status": "research_only"
+  },
+  {
+    "id": "aspca",
+    "publisher": "ASPCA",
+    "category": "animals",
+    "listing": "https://www.aspca.org/news",
+    "hosts": [
+      "aspca.org"
+    ],
+    "paths": [
+      "/news/",
+      "/about-us/press-releases/"
+    ],
+    "status": "research_only"
+  },
+  {
+    "id": "unicef",
+    "publisher": "UNICEF",
+    "category": "community",
+    "listing": "https://www.unicef.org/recent-stories",
+    "hosts": [
+      "unicef.org"
+    ],
+    "paths": [
+      "/stories/",
+      "/press-releases/"
+    ],
+    "status": "research_only"
+  },
+  {
+    "id": "fws",
+    "publisher": "U.S. Fish & Wildlife Service",
+    "category": "animals",
+    "listing": "https://www.fws.gov/news/wildlife-management",
+    "hosts": [
+      "fws.gov"
+    ],
+    "paths": [
+      "/story/",
+      "/press-release/",
+      "/news/"
+    ],
+    "status": "research_only"
+  }
+]
