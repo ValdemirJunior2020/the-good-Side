@@ -61,6 +61,19 @@ export function articleMetadata(html:string){
  const canonical=canonicalTag.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1]||"";
  return {title:title.replace(/<[^>]*>/g," ").replace(/&(?:amp|quot|#39);/g," ").replace(/\s+/g," ").trim(),publishedAt,canonical};
 }
+// ASPCA pages sometimes show a date only in rendered body text. Accept a
+// standalone date close to the headline; never mine dates from story paragraphs.
+export function aspcaVisiblePublishedDate(text:string,title:string):string{
+ const lines=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).slice(0,18);
+ const headline=title.replace(/\s+-\s+ASPCA\s*$/i,"").slice(0,20).toLowerCase();
+ const titleIndex=lines.findIndex(line=>line.toLowerCase().includes(headline));
+ if(titleIndex<0||titleIndex>10)return "";
+ for(const line of lines.slice(titleIndex+1,titleIndex+7)){
+  const match=line.match(/^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(20\d{2})$/i);
+  if(match)return match[0];
+ }
+ return "";
+}
 export function normalizeScore(value:number):number{
  if(!Number.isFinite(value)||value<0||value>100)throw Error("Invalid screening score");
  return value<=1?value*100:value;
@@ -135,11 +148,18 @@ export async function runWorldResearch(){
      const meta=articleMetadata(html);
      const canonical=meta.canonical?canonicalUrl(new URL(meta.canonical,link).toString(),source.hosts):link;
      if(seen[canonical]){report.duplicates++;continue;}
-     if(!recentDate(meta.publishedAt,Date.now(),maxAgeDays)||meta.title.length<15){
-      report.unverified++;report.findings.push({publisher:source.publisher,category:source.category,url:canonical,title:meta.title,publishedAt:meta.publishedAt,summary:"",confidence:0,positivity:0,verdict:"unverified",reason:"Unverifiable date or title"});
+     let body="";
+     let publishedAt=meta.publishedAt;
+     if(!publishedAt&&source.id==="aspca"&&meta.title.length>=15){
+      body=await fetchWithObscura(canonical,{allowedHosts:source.hosts,dump:"text",timeoutSeconds:30});
+      publishedAt=aspcaVisiblePublishedDate(body,meta.title);
+      if(publishedAt)console.log(`[WorldResearch] ASPCA visible publication date: ${publishedAt}`);
+     }
+     if(!recentDate(publishedAt,Date.now(),maxAgeDays)||meta.title.length<15){
+      report.unverified++;report.findings.push({publisher:source.publisher,category:source.category,url:canonical,title:meta.title,publishedAt,summary:"",confidence:0,positivity:0,verdict:"unverified",reason:"Unverifiable date or title"});
       continue;
      }
-     const body=await fetchWithObscura(canonical,{allowedHosts:source.hosts,dump:"text",timeoutSeconds:30});
+     if(!body)body=await fetchWithObscura(canonical,{allowedHosts:source.hosts,dump:"text",timeoutSeconds:30});
      const evidence=chooseEvidence(body,meta.title);
      if(isErrorPage(body)||evidence.length<350||!evidence.toLowerCase().includes(meta.title.toLowerCase().slice(0,20))){
       report.unverified++;continue;
