@@ -48,3 +48,10 @@ test("ASPCA fallback ignores story dates and pages missing headline",()=>{
  assert.equal(aspcaVisiblePublishedDate("Toad's Leap\nToad was adopted on May 2, 2026.","Toad's Leap"),"");
  assert.equal(aspcaVisiblePublishedDate("Site menu\nDecember 1, 2026\nOther story","Toad's Leap"),"");
 });
+
+test("accepts recent Fish and Wildlife custom dates but rejects stale ones",()=>{
+ const now=Date.parse("2026-12-04T12:00:00Z");
+ assert.equal(recentDate("Tue, 12/01/2026 - 23:36",now),true);
+ assert.equal(recentDate("Tue, 03/08/2022 - 10:06",now),false);
+ assert.equal(recentDate("Tue, 13/38/2026 - 23:36",now),false);
+});
