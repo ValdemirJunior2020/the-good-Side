@@ -21,7 +21,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-obscura.ps
 Once installed, perform a **read-only** smoke test:
 
 ```powershell
-npm run obscura:preview -- https://www.positive.news/
+npm run obscura:preview -w @goodside/research -- https://www.positive.news/
 ```
 
 This prints up to 1800 characters of public page text. It does **not** submit,
