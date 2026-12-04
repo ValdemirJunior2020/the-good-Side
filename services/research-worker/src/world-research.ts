@@ -30,6 +30,7 @@ export function discoverLinks(lines:string,source:Source):string[]{
    const url=canonicalUrl(raw,source.hosts);
    const path=new URL(url).pathname.toLowerCase();
    if(!source.paths.some(prefix=>path.startsWith(prefix)))continue;
+   if(/\/(?:explainers|wildlife-management|news-releases|press-releases|stories|news|story)\/?$/.test(path))continue;
    if(path.split("/").filter(Boolean).length<2||/\/(news|stories|news-releases)\/?$/.test(path))continue;
    found.add(url);
   }catch{}
@@ -51,10 +52,17 @@ function metadataValue(html:string,name:string):string {
 export function articleMetadata(html:string){
  const title=metadataValue(html,"og:title")||metadataValue(html,"twitter:title")||html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"";
  const publishedAt=metadataValue(html,"article:published_time")||metadataValue(html,"datePublished")||
-  metadataValue(html,"pubdate")||html.match(/"datePublished"\s*:\s*"([^"]+)"/i)?.[1]||"";
+  metadataValue(html,"pubdate")||metadataValue(html,"parsely-pub-date")||
+  metadataValue(html,"date")||metadataValue(html,"dc.date")||
+  html.match(/"datePublished"\s*:\s*"([^"]+)"/i)?.[1]||
+  html.match(/<time\b[^>]*datetime\s*=\s*["\x27]([^"\x27]+)["\x27]/i)?.[1]||"";
  const canonicalTag=(html.match(/<link\b[^>]*>/gi)||[]).find(tag=>/\brel\s*=\s*["']canonical["']/i.test(tag))||"";
  const canonical=canonicalTag.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1]||"";
  return {title:title.replace(/<[^>]*>/g," ").replace(/&(?:amp|quot|#39);/g," ").replace(/\s+/g," ").trim(),publishedAt,canonical};
+}
+export function normalizeScore(value:number):number{
+ if(!Number.isFinite(value)||value<0||value>100)throw Error("Invalid screening score");
+ return value<=1?value*100:value;
 }
 export function recentDate(value:string,now=Date.now(),days=14){
  const date=Date.parse(value);
@@ -95,7 +103,7 @@ async function screen(title:string,evidence:string,publisher:string){
   if(typeof parsed.positive!=="boolean"||typeof parsed.summary!=="string"||typeof parsed.reason!=="string"||
     typeof parsed.confidence!=="number"||typeof parsed.positivity!=="number"||
     !Number.isFinite(parsed.confidence)||!Number.isFinite(parsed.positivity))throw Error("Invalid Ollama response");
-  return {positive:parsed.positive,summary:parsed.summary.trim(),reason:parsed.reason.slice(0,160),confidence:parsed.confidence,positivity:parsed.positivity};
+  return {positive:parsed.positive,summary:parsed.summary.trim(),reason:parsed.reason.slice(0,160),confidence:normalizeScore(parsed.confidence),positivity:normalizeScore(parsed.positivity)};
  }finally{clearTimeout(timer);}
 }
 export async function runWorldResearch(){
