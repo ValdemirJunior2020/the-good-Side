@@ -35,7 +35,7 @@ test("recognizes publisher publication dates in time elements and alternate meta
  assert.equal(articleMetadata('<time datetime="2026-12-03T12:00:00Z">December 3, 2026</time>').publishedAt,"2026-12-03T12:00:00Z");
 });
 test("skips article-category landing pages",()=>{
- assert.deepEqual(discoverLinks("https://www.unicef.org/stories/explainers\tExplainers\nhttps://www.unicef.org/stories/community-builds-school\tSchool",{
+ assert.deepEqual(discoverLinks("https://www.unicef.org/stories/explainers\\tExplainers\\nhttps://www.unicef.org/stories/community-builds-school\\tSchool",{
   ...source,hosts:["unicef.org"],paths:["/stories/"]
  }),["https://www.unicef.org/stories/community-builds-school"]);
 });
