@@ -133,6 +133,45 @@ app.post("/worker/candidates",asyncRoute(async(req,res)=>{
  const published=await sheet("setNewsStatus",{news_id:record.news_id,status:"approved",actor_id:"ollama-auto-editor"});
  send(res,{...record,approval:published.status});
 }));
+// Obscura is a separate source. Never widen the AIHOT Positive News auto-approval route.
+// Editorial review is mandatory before an Obscura discovery reaches the public feed.
+app.post("/worker/world-candidates",asyncRoute(async(req,res)=>{
+ const key=req.get("x-worker-key")||"";
+ if(!process.env.RESEARCH_WORKER_KEY||!safeEqual(key,process.env.RESEARCH_WORKER_KEY))return res.status(403).json({error:"Unauthorized"});
+ const story=z.object({
+  news_id:z.string().min(1).max(128),title:z.string().trim().min(15).max(300),
+  summary:z.string().trim().min(35).max(400),full_summary:z.string().trim().min(35).max(5000),
+  category:z.string().min(1).max(80),publisher:z.string().min(1).max(100),
+  original_url:z.string().url(),source_published_at:z.string(),
+  content_hash:z.string().min(1).max(128),
+  confidence_score:z.number().min(85).max(100),positivity_score:z.number().min(85).max(100),
+  language:z.literal("en"),country:z.string().default(""),image_url:z.string().default("")
+ }).parse(req.body);
+ const trusted:Record<string,{hosts:string[];category:string;paths:string[]}>={
+  "NASA":{hosts:["nasa.gov","science.nasa.gov"],category:"science",paths:["/general/","/blogs/","/missions/","/science-research/"]},
+  "NOAA":{hosts:["noaa.gov"],category:"environment",paths:["/news-release/","/news/"]},
+  "ASPCA":{hosts:["aspca.org"],category:"animals",paths:["/news/","/about-us/press-releases/"]},
+  "UNICEF":{hosts:["unicef.org"],category:"community",paths:["/press-releases/"]},
+  "U.S. Fish & Wildlife Service":{hosts:["fws.gov"],category:"animals",paths:["/story/","/press-release/","/news/"]},
+  "NIH":{hosts:["nih.gov"],category:"medical",paths:["/news-events/news-releases/"]}
+ };
+ const source=trusted[story.publisher];let valid=false;
+ try{
+  const url=new URL(story.original_url);
+  valid=!!source&&url.protocol==="https:"&&!url.username&&!url.password&&!url.port&&
+   source.hosts.some(host=>url.hostname.toLowerCase()===host||url.hostname.toLowerCase().endsWith("."+host))&&
+   source.paths.some(prefix=>url.pathname.toLowerCase().startsWith(prefix))&&story.category===source.category&&
+   createHash("sha256").update(url.toString()).digest("hex").slice(0,24)===story.news_id&&
+   !/[\u3400-\u9fff]/u.test(story.title+" "+story.summary)&&
+   !/\b(?:deadly|killed|airstrikes?|explosion|war\b|ebola|devastating|crisis|suffering|tragedy|draft (?:revised )?(?:recovery )?plan|proposed action|seeks? (?:public )?comment)\b/i.test(story.title);
+ }catch{}
+ const date=Date.parse(story.source_published_at);
+ if(!valid||!Number.isFinite(date)||date>Date.now()+3600000||date<Date.now()-14*86400000)
+  return res.status(422).json({error:"Obscura discovery fails source, outcome or freshness verification"});
+ const record=await sheet("addNews",{...story,approval_status:"pending",actor_id:"obscura-research-worker"});
+ // Crucial: no setNewsStatus here. Only an authenticated admin can publish.
+ send(res,{...record,approval:record?.duplicate?"existing":"pending",published:false});
+}));
 async function digestTick(){
  if(process.env.ENABLE_PUSH_SCHEDULER!=="true")return;
  const users=await sheet("digestUsers"),news=await sheet("listNews",{limit:50,page:1});const now=new Date();
