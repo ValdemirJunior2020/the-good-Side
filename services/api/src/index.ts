@@ -133,8 +133,8 @@ app.post("/worker/candidates",asyncRoute(async(req,res)=>{
  const published=await sheet("setNewsStatus",{news_id:record.news_id,status:"approved",actor_id:"ollama-auto-editor"});
  send(res,{...record,approval:published.status});
 }));
-// Obscura is a separate source. Never widen the AIHOT Positive News auto-approval route.
-// Editorial review is mandatory before an Obscura discovery reaches the public feed.
+// Obscura uses its own stricter source/freshness/outcome gate and Ollama scoring.
+// Existing AIHOT source restrictions remain unchanged. Explicit admin rejections are preserved.
 app.post("/worker/world-candidates",asyncRoute(async(req,res)=>{
  const key=req.get("x-worker-key")||"";
  if(!process.env.RESEARCH_WORKER_KEY||!safeEqual(key,process.env.RESEARCH_WORKER_KEY))return res.status(403).json({error:"Unauthorized"});
@@ -169,8 +169,14 @@ app.post("/worker/world-candidates",asyncRoute(async(req,res)=>{
  if(!valid||!Number.isFinite(date)||date>Date.now()+3600000||date<Date.now()-14*86400000)
   return res.status(422).json({error:"Obscura discovery fails source, outcome or freshness verification"});
  const record=await sheet("addNews",{...story,approval_status:"pending",actor_id:"obscura-research-worker"});
- // Crucial: no setNewsStatus here. Only an authenticated admin can publish.
- send(res,{...record,approval:record?.duplicate?"existing":"pending",published:false});
+ // Never overturn a previous human rejection or duplicate approval.
+ if(record?.duplicate){
+  const existing=await sheet("adminGetNews",{news_id:record.news_id});
+  if(existing?.approval_status==="rejected")return send(res,{...record,approval:"rejected",published:false});
+  if(existing?.approval_status==="approved")return send(res,{...record,approval:"approved",published:true});
+ }
+ const published=await sheet("setNewsStatus",{news_id:record.news_id,status:"approved",actor_id:"ollama-obscura-auto-editor"});
+ send(res,{...record,approval:published.status,published:published.status==="approved"});
 }));
 async function digestTick(){
  if(process.env.ENABLE_PUSH_SCHEDULER!=="true")return;
