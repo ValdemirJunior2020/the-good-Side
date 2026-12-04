@@ -84,6 +84,31 @@ async function nihDirectListing(source:Source):Promise<string>{
  const merged=new Uint8Array(bytes);let offset=0;for(const part of chunks){merged.set(part,offset);offset+=part.length;}
  return new TextDecoder().decode(merged);
 }
+// NIH officially links this news-release feed from its own listing page.
+// This is an additional discovery fallback; article evidence still comes from Obscura.
+export function discoverNihFeedLinks(xml:string,source:Source):string[]{
+ if(source.id!=="nih")return [];
+ const links=[...xml.matchAll(/<link(?:\s[^>]*)?>([^<]+)<\/link>/gi)].map(m=>m[1].trim().replace(/&amp;/g,"&"));
+ return discoverLinks(links.join("\n"),source);
+}
+async function nihFeedLinks(source:Source):Promise<string[]>{
+ if(source.id!=="nih")return [];
+ const url=validatePublicNewsUrl("https://www.nih.gov/news-releases/feed.xml",source.hosts);
+ const response=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:"error",headers:{accept:"application/rss+xml, application/xml, text/xml"}});
+ if(!response.ok)throw Error("NIH feed HTTP "+response.status);
+ const type=response.headers.get("content-type")||"";
+ if(!/xml|rss|text\/plain/.test(type))throw Error("NIH feed is not XML");
+ if(Number(response.headers.get("content-length")||0)>1000000)throw Error("NIH feed oversized");
+ const reader=response.body?.getReader();if(!reader)return [];
+ const chunks:Uint8Array[]=[];let size=0;
+ try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>1000000)throw Error("NIH feed oversized");chunks.push(part.value);}}
+ finally{await reader.cancel().catch(()=>{});}
+ const data=new Uint8Array(size);let offset=0;for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.byteLength;}
+ return discoverNihFeedLinks(new TextDecoder().decode(data),source);
+}
+export function isUnfinishedOutcomeHeadline(title:string):boolean{
+ return /\b(?:draft (?:revised )?(?:recovery )?plan|proposed action|seeks? (?:public )?comment|plans? to|proposal for)\b/i.test(title);
+}
 function metadataValue(html:string,name:string):string {
  // Match the common publisher metadata orderings without requiring a browser DOM parser.
  const tags=html.match(/<meta\b[^>]*>/gi)||[];
@@ -197,6 +222,10 @@ export async function runWorldResearch(){
      links=discoverHtmlLinks(await nihDirectListing(source),source);
     }catch(error){console.warn("[WorldResearch] NIH direct listing unavailable:",error instanceof Error?error.message:String(error));}
    }
+   if(links.length===0&&source.id==="nih"){
+    try{console.log("[WorldResearch] NIH: attempting official news-release feed");links=await nihFeedLinks(source);}
+    catch(error){console.warn("[WorldResearch] NIH feed unavailable:",error instanceof Error?error.message:String(error));}
+   }
    links=prioritizeLinks(links,source,Date.now(),maxAgeDays);
    report.discovered+=links.length;
    console.log(`[WorldResearch] ${source.publisher}: discovered ${links.length} matching URLs`);
@@ -220,6 +249,12 @@ export async function runWorldResearch(){
      }
      if(!recentDate(publishedAt,Date.now(),maxAgeDays)||meta.title.length<15){
       report.unverified++;report.findings.push({publisher:source.publisher,category:source.category,url:canonical,title:meta.title,publishedAt,summary:"",confidence:0,positivity:0,verdict:"unverified",reason:"Unverifiable date or title"});
+      continue;
+     }
+     if(isUnfinishedOutcomeHeadline(meta.title)){
+      report.rejected++;
+      report.findings.push({publisher:source.publisher,category:source.category,url:canonical,title:meta.title,publishedAt,summary:"",confidence:0,positivity:0,verdict:"rejected",reason:"Announcement of a proposed or draft action, not a completed positive outcome"});
+      seen[canonical]={checkedAt:new Date().toISOString(),status:"rejected"};
       continue;
      }
      if(!body)body=await fetchWithObscura(canonical,{allowedHosts:source.hosts,dump:"text",timeoutSeconds:30});
