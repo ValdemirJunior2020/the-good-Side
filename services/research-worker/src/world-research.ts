@@ -30,7 +30,8 @@ export function discoverLinks(lines:string,source:Source):string[]{
    const url=canonicalUrl(raw,source.hosts);
    const path=new URL(url).pathname.toLowerCase();
    if(!source.paths.some(prefix=>path.startsWith(prefix)))continue;
-   if(/\/(?:explainers|wildlife-management|news-releases|press-releases|stories|news|story)\/?$/.test(path))continue;
+   // Block only known listing pages, not article slugs such as /general/story/.
+   if(["/stories/explainers","/news/wildlife-management","/news","/stories","/news-releases","/press-releases","/story"].includes(path.replace(/\/$/,"")))continue;
    if(path.split("/").filter(Boolean).length<2||/\/(news|stories|news-releases)\/?$/.test(path))continue;
    found.add(url);
   }catch{}
