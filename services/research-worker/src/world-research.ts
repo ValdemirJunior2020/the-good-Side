@@ -38,6 +38,28 @@ export function discoverLinks(lines:string,source:Source):string[]{
  }
  return [...found];
 }
+// Fallback when the browser emits no link dump: parse only approved publisher anchors.
+export function discoverHtmlLinks(html:string,source:Source):string[]{
+ const links:string[]=[];
+ for(const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)){
+  try{
+   const absolute=new URL(match[1].replace(/&amp;/g,"&"),source.listing).toString();
+   if(absolute.startsWith("https://"))links.push(absolute);
+  }catch{}
+ }
+ return discoverLinks(links.join("\n"),source);
+}
+export function prioritizeLinks(links:string[],source:Source,now=Date.now(),days=14):string[]{
+ // URL date may help order visits, but never serves as publication-date proof.
+ const rank=(url:string)=>{
+  if(source.id!=="fws")return 0;
+  const m=new URL(url).pathname.match(/\/(20\d{2})-(\d{2})(?:\/|$)/);
+  if(!m)return 1;
+  const t=Date.UTC(Number(m[1]),Number(m[2])-1,1);
+  return Number.isFinite(t)&&t<=now&&t>=now-(days+31)*86400000?0:2;
+ };
+ return links.map((url,index)=>({url,index,rank:rank(url)})).sort((a,b)=>a.rank-b.rank||a.index-b.index).map(item=>item.url);
+}
 function metadataValue(html:string,name:string):string {
  // Match the common publisher metadata orderings without requiring a browser DOM parser.
  const tags=html.match(/<meta\b[^>]*>/gi)||[];
@@ -139,7 +161,13 @@ export async function runWorldResearch(){
   report.sources++;
   console.log(`[WorldResearch] ${report.sources}/${sources.length}: scanning ${source.publisher} (${source.category})`);
   try{
-   const links=discoverLinks(await fetchWithObscura(source.listing,{allowedHosts:source.hosts,dump:"links",timeoutSeconds:30}),source);
+   let links=discoverLinks(await fetchWithObscura(source.listing,{allowedHosts:source.hosts,dump:"links",timeoutSeconds:30}),source);
+   if(links.length===0){
+    console.log(`[WorldResearch] ${source.publisher}: link dump empty; trying publisher HTML anchors`);
+    const html=await fetchWithObscura(source.listing,{allowedHosts:source.hosts,dump:"html",timeoutSeconds:30});
+    links=discoverHtmlLinks(html,source);
+   }
+   links=prioritizeLinks(links,source,Date.now(),maxAgeDays);
    report.discovered+=links.length;
    console.log(`[WorldResearch] ${source.publisher}: discovered ${links.length} matching URLs`);
    let visited=0;
