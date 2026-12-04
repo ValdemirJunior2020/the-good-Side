@@ -36,7 +36,7 @@ export async function fetchWithObscura(input: string, options: ObscuraFetchOptio
   const url = validatePublicNewsUrl(input, options.allowedHosts);
   const timeout = Math.max(3, Math.min(60, Math.floor(options.timeoutSeconds ?? DEFAULT_OBSCURA_TIMEOUT_SECONDS)));
   const binary = options.executable || process.env.OBSCURA_BIN ||
-    resolve(fileURLToPath(new URL("../../../../", import.meta.url)), "tools", "obscura", OBSCURA_PINNED_VERSION, "obscura.exe");
+    resolve(fileURLToPath(new URL("../../../", import.meta.url)), "tools", "obscura", OBSCURA_PINNED_VERSION, "obscura.exe");
   return await new Promise<string>((success, failure) => {
     let done = false;
     let stdout = "";
