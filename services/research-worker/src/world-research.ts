@@ -1,6 +1,5 @@
 import "dotenv/config";
 import {readFile, writeFile, mkdir} from "node:fs/promises";
-import {createHash} from "node:crypto";
 import {fileURLToPath} from "node:url";
 import {resolve, join} from "node:path";
 import {fetchWithObscura, validatePublicNewsUrl} from "./obscura.js";
@@ -12,7 +11,6 @@ const sourcesPath=fileURLToPath(new URL("../world-sources.json",import.meta.url)
 const reportDir=join(root,"services","research-worker","data");
 const reportFile=join(reportDir,"world-research-last.json");
 const seenFile=join(reportDir,"world-research-seen.json");
-const hash=(text:string)=>createHash("sha256").update(text).digest("hex");
 
 export function canonicalUrl(input:string,hosts:readonly string[]):string {
  const url=validatePublicNewsUrl(input,hosts);
