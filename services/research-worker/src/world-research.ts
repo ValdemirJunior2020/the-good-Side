@@ -80,7 +80,11 @@ export function normalizeScore(value:number):number{
  return value<=1?value*100:value;
 }
 export function recentDate(value:string,now=Date.now(),days=14){
- const date=Date.parse(value);
+ // FWS dates look like "Tue, 12/01/2026 - 23:36". Parse the dated day
+ // explicitly rather than asking Date.parse to guess the custom format.
+ const fws=value.match(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+(\d{1,2})\/(\d{1,2})\/(20\d{2})\s+-\s+\d{1,2}:\d{2}$/i);
+ let date=fws?Date.UTC(Number(fws[3]),Number(fws[1])-1,Number(fws[2])):Date.parse(value);
+ if(fws && new Date(date).toISOString().slice(0,10)!==`${fws[3]}-${fws[1].padStart(2,"0")}-${fws[2].padStart(2,"0")}`)return false;
  return Number.isFinite(date)&&date<=now+3600000&&date>=now-days*86400000;
 }
 export function isErrorPage(text:string){
