@@ -11,7 +11,7 @@ function Log([string]$line) {
         Out-File -LiteralPath $logFile -Append -Encoding utf8
 }
 
-$mutex = New-Object System.Threading.Mutex($false, "Local\TheGoodSideObscuraNewsLock")
+$mutex = [System.Threading.Mutex]::new($false, "Local\TheGoodSideObscuraNewsLock")
 $ownsLock = $false
 try {
     $ownsLock = $mutex.WaitOne(0)
