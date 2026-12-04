@@ -61,12 +61,11 @@
     "id": "unicef",
     "publisher": "UNICEF",
     "category": "community",
-    "listing": "https://www.unicef.org/recent-stories",
+    "listing": "https://www.unicef.org/media/press-releases",
     "hosts": [
       "unicef.org"
     ],
     "paths": [
-      "/stories/",
       "/press-releases/"
     ],
     "status": "research_only"
@@ -75,7 +74,7 @@
     "id": "fws",
     "publisher": "U.S. Fish & Wildlife Service",
     "category": "animals",
-    "listing": "https://www.fws.gov/news/wildlife-management",
+    "listing": "https://www.fws.gov/news",
     "hosts": [
       "fws.gov"
     ],
