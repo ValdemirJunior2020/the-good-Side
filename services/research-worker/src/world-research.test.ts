@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {discoverLinks,canonicalUrl,articleMetadata,recentDate,isErrorPage,normalizeScore,aspcaVisiblePublishedDate,type Source} from "./world-research.js";
+import {discoverLinks,canonicalUrl,articleMetadata,recentDate,isErrorPage,normalizeScore,aspcaVisiblePublishedDate,discoverHtmlLinks,prioritizeLinks,type Source} from "./world-research.js";
 const source:Source={id:"nasa",publisher:"NASA",category:"science",listing:"https://www.nasa.gov/news/recently-published/",hosts:["nasa.gov"],paths:["/general/","/blogs/"],status:"research_only"};
 test("extracts article links, removes tracking, ignores navigation and lookalikes",()=>{
  const text="https://www.nasa.gov/general/story/?utm_source=test\tStory\nhttps://www.nasa.gov/general/story/\tDuplicate\nhttps://www.nasa.gov/news/\tNavigation\nhttps://nasa.gov.evil.example/general/fake/\tFake";
@@ -54,4 +54,17 @@ test("accepts recent Fish and Wildlife custom dates but rejects stale ones",()=>
  assert.equal(recentDate("Tue, 12/01/2026 - 23:36",now),true);
  assert.equal(recentDate("Tue, 03/08/2022 - 10:06",now),false);
  assert.equal(recentDate("Tue, 13/38/2026 - 23:36",now),false);
+});
+
+test("HTML fallback extracts relative and absolute NIH article URLs, rejecting outsiders",()=>{
+ const nih:Source={...source,id:"nih",hosts:["nih.gov"],listing:"https://www.nih.gov/news-events/news-releases",paths:["/news-events/news-releases/"]};
+ const html='<a href="/news-events/news-releases/new-discovery">Fresh</a><a href="https://www.nih.gov/news-events/news-releases/new-discovery?utm_source=x">Duplicate</a><a href="https://evil.example/news-events/news-releases/fake">Fake</a>';
+ assert.deepEqual(discoverHtmlLinks(html,nih),["https://www.nih.gov/news-events/news-releases/new-discovery"]);
+});
+test("FWS prioritizes current dated paths but still includes undated paths",()=>{
+ const fws:Source={...source,id:"fws"};
+ const old="https://www.fws.gov/story/old";
+ const recent="https://www.fws.gov/press-release/2026-12/new-conservation-work";
+ const newer="https://www.fws.gov/press-release/2025-01/outdated";
+ assert.deepEqual(prioritizeLinks([old,newer,recent],fws,Date.parse("2026-12-04T12:00:00Z")),[recent,old,newer]);
 });
