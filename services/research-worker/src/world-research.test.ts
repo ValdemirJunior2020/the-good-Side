@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {discoverLinks,canonicalUrl,articleMetadata,recentDate,isErrorPage,normalizeScore,aspcaVisiblePublishedDate,discoverHtmlLinks,prioritizeLinks,type Source} from "./world-research.js";
+import {discoverLinks,canonicalUrl,articleMetadata,recentDate,isErrorPage,normalizeScore,aspcaVisiblePublishedDate,discoverHtmlLinks,prioritizeLinks,discoverNihFeedLinks,isUnfinishedOutcomeHeadline,type Source} from "./world-research.js";
 const source:Source={id:"nasa",publisher:"NASA",category:"science",listing:"https://www.nasa.gov/news/recently-published/",hosts:["nasa.gov"],paths:["/general/","/blogs/"],status:"research_only"};
 test("extracts article links, removes tracking, ignores navigation and lookalikes",()=>{
  const text="https://www.nasa.gov/general/story/?utm_source=test\tStory\nhttps://www.nasa.gov/general/story/\tDuplicate\nhttps://www.nasa.gov/news/\tNavigation\nhttps://nasa.gov.evil.example/general/fake/\tFake";
@@ -77,4 +77,15 @@ test("UNICEF constructive headlines take priority without bypassing editorial sc
   "https://www.unicef.org/press-releases/other-update"
  ];
  assert.deepEqual(prioritizeLinks(links,unicef),[links[1],links[2],links[0]]);
+});
+
+test("NIH official RSS fallback accepts only permitted original article URLs",()=>{
+ const nih:Source={...source,id:"nih",hosts:["nih.gov"],paths:["/news-events/news-releases/"]};
+ const xml='<rss><channel><link>https://www.nih.gov/news-events/news-releases</link><item><link>https://www.nih.gov/news-events/news-releases/approved-test</link></item><item><link>https://fake.nih.gov.evil.example/news-events/news-releases/other</link></item></channel></rss>';
+ assert.deepEqual(discoverNihFeedLinks(xml,nih),["https://www.nih.gov/news-events/news-releases/approved-test"]);
+});
+test("unfinished conservation proposals fail closed, completed outcomes remain eligible for screening",()=>{
+ assert.equal(isUnfinishedOutcomeHeadline("Whooping Crane Draft Revised Recovery Plan Available"),true);
+ assert.equal(isUnfinishedOutcomeHeadline("Service Seeks Comment on Proposed Actions to Address Rats"),true);
+ assert.equal(isUnfinishedOutcomeHeadline("New Water System Benefits Wildlife and Ranching"),false);
 });
