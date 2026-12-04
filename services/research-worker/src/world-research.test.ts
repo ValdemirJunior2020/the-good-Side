@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {discoverLinks,canonicalUrl,articleMetadata,recentDate,isErrorPage,type Source} from "./world-research.js";
+import {discoverLinks,canonicalUrl,articleMetadata,recentDate,isErrorPage,normalizeScore,type Source} from "./world-research.js";
 const source:Source={id:"nasa",publisher:"NASA",category:"science",listing:"https://www.nasa.gov/news/recently-published/",hosts:["nasa.gov"],paths:["/general/","/blogs/"],status:"research_only"};
 test("extracts article links, removes tracking, ignores navigation and lookalikes",()=>{
  const text="https://www.nasa.gov/general/story/?utm_source=test\tStory\nhttps://www.nasa.gov/general/story/\tDuplicate\nhttps://www.nasa.gov/news/\tNavigation\nhttps://nasa.gov.evil.example/general/fake/\tFake";
@@ -21,4 +21,21 @@ test("requires fresh dates and rejects blocked pages",()=>{
  assert.equal(recentDate("2026-12-06",now),false);
  assert.equal(isErrorPage("403 Forbidden"),true);
  assert.equal(isErrorPage("A genuine full article ".repeat(100)),false);
+});
+
+test("normalizes fractional Ollama scores while preserving 0–100 scores",()=>{
+ assert.equal(normalizeScore(0.9),90);
+ assert.equal(normalizeScore(0.85),85);
+ assert.equal(normalizeScore(95),95);
+ assert.throws(()=>normalizeScore(-1));
+ assert.throws(()=>normalizeScore(101));
+});
+test("recognizes publisher publication dates in time elements and alternate metadata",()=>{
+ assert.equal(articleMetadata('<meta name="parsely-pub-date" content="2026-12-03T12:00:00Z"><meta property="og:title" content="Community Restores Forest">').publishedAt,"2026-12-03T12:00:00Z");
+ assert.equal(articleMetadata('<time datetime="2026-12-03T12:00:00Z">December 3, 2026</time>').publishedAt,"2026-12-03T12:00:00Z");
+});
+test("skips article-category landing pages",()=>{
+ assert.deepEqual(discoverLinks("https://www.unicef.org/stories/explainers\tExplainers\nhttps://www.unicef.org/stories/community-builds-school\tSchool",{
+  ...source,hosts:["unicef.org"],paths:["/stories/"]
+ }),["https://www.unicef.org/stories/community-builds-school"]);
 });
