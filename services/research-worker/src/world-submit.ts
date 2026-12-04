@@ -1,13 +1,25 @@
-import "dotenv/config";
+import {config as loadEnv,parse as parseEnv} from "dotenv";
 import {readFile} from "node:fs/promises";
+import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {join} from "node:path";
 import {canonicalUrl,isUnfinishedOutcomeHeadline,recentDate,type Finding,type Source} from "./world-research.js";
 
-// This module never approves or publishes news. It can only submit vetted
-// Obscura findings to the separate API pending-review endpoint.
+// Only vetted Obscura findings are eligible; the API independently checks
+// provenance and scores before Ollama-approved stories enter the public feed.
 const root=fileURLToPath(new URL("../../../",import.meta.url));
+// Running from repo root must not silently miss the workspace's .env.
+loadEnv({path:join(root,"services","research-worker",".env")});
+loadEnv({path:join(root,".env")});
+// If worker key exists only in the local API's .env, import *only* that field;
+// never print or copy the full API secrets. Environment values always win.
+if(!process.env.RESEARCH_WORKER_KEY){
+ try{
+  const apiEnv=parseEnv(readFileSync(join(root,"services","api",".env")));
+  if(apiEnv.RESEARCH_WORKER_KEY)process.env.RESEARCH_WORKER_KEY=apiEnv.RESEARCH_WORKER_KEY;
+ }catch{}
+}
 const reportPath=join(root,"services","research-worker","data","world-research-last.json");
 const sourcesPath=fileURLToPath(new URL("../world-sources.json",import.meta.url));
 const sha=(value:string)=>createHash("sha256").update(value).digest("hex");
@@ -52,7 +64,7 @@ export async function runWorldSubmit(shouldSubmit=false){
  if(report.mode!=="read-only"||!Array.isArray(report.findings))throw Error("Invalid Obscura report");
  const sources=JSON.parse(await readFile(sourcesPath,"utf8")) as Source[];
  const drafts=report.findings.map(f=>toWorldDraft(f,sources)).filter((f):f is WorldDraft=>!!f);
- console.log(JSON.stringify({mode:shouldSubmit?"submit-pending":"preview-only",eligible:drafts.length,
+ console.log(JSON.stringify({mode:shouldSubmit?"submit-auto":"preview-only",eligible:drafts.length,
   stories:drafts.map(d=>({title:d.title,publisher:d.publisher,source:d.original_url}))},null,2));
  if(!shouldSubmit)return {eligible:drafts.length,submitted:0,duplicates:0,failed:0};
  const base=process.env.API_URL||"http://127.0.0.1:8788";
@@ -60,8 +72,8 @@ export async function runWorldSubmit(shouldSubmit=false){
  if(!["http:","https:"].includes(api.protocol)||api.username||api.password||
   (!["127.0.0.1","localhost"].includes(api.hostname)&&process.env.WORLD_ALLOW_REMOTE_API!=="true"))throw Error("Remote API requires explicit WORLD_ALLOW_REMOTE_API=true");
  const key=process.env.RESEARCH_WORKER_KEY?.trim();
- if(!key)throw Error("Missing RESEARCH_WORKER_KEY");
- let submitted=0,duplicates=0,failed=0;
+ if(!key)throw Error("Missing RESEARCH_WORKER_KEY in worker or API local .env; ensure the API and research worker share the configured key");
+ let submitted=0,duplicates=0,failed=0,approved=0;
  for(const draft of drafts){
   try{
    const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),20000);
@@ -74,10 +86,11 @@ export async function runWorldSubmit(shouldSubmit=false){
    if(!response.ok){failed++;console.error("Obscura pending submission failed:",response.status,draft.news_id);continue;}
    const result=await response.json() as {data?:{duplicate?:boolean;approval?:string}};
    if(result.data?.duplicate)duplicates++;else submitted++;
-   console.log("[Obscura] "+(result.data?.duplicate?"Existing":"Pending review")+": "+draft.title);
+   if(result.data?.approval==="approved")approved++;
+   console.log("[Obscura] "+(result.data?.approval||"unknown")+": "+draft.title);
   }catch(error){failed++;console.error("Obscura pending submission error:",error instanceof Error?error.message:String(error));}
  }
- const stats={eligible:drafts.length,submitted,duplicates,failed,published:0};
+ const stats={eligible:drafts.length,submitted,duplicates,failed,autoApproved:approved};
  console.log(JSON.stringify(stats));
  if(failed)process.exitCode=1;
  return stats;
