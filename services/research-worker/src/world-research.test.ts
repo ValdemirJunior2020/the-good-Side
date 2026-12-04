@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {discoverLinks,canonicalUrl,articleMetadata,recentDate,isErrorPage,normalizeScore,type Source} from "./world-research.js";
+import {discoverLinks,canonicalUrl,articleMetadata,recentDate,isErrorPage,normalizeScore,aspcaVisiblePublishedDate,type Source} from "./world-research.js";
 const source:Source={id:"nasa",publisher:"NASA",category:"science",listing:"https://www.nasa.gov/news/recently-published/",hosts:["nasa.gov"],paths:["/general/","/blogs/"],status:"research_only"};
 test("extracts article links, removes tracking, ignores navigation and lookalikes",()=>{
  const text="https://www.nasa.gov/general/story/?utm_source=test\tStory\nhttps://www.nasa.gov/general/story/\tDuplicate\nhttps://www.nasa.gov/news/\tNavigation\nhttps://nasa.gov.evil.example/general/fake/\tFake";
@@ -38,4 +38,13 @@ test("skips article-category landing pages",()=>{
  assert.deepEqual(discoverLinks("https://www.unicef.org/stories/explainers\tExplainers\nhttps://www.unicef.org/stories/community-builds-school\tSchool",{
   ...source,hosts:["unicef.org"],paths:["/stories/"]
  }),["https://www.unicef.org/stories/community-builds-school"]);
+});
+
+test("ASPCA rendered headline and standalone publication date are accepted despite punctuation encoding",()=>{
+ const text="Navigation\nToadΓÇÖs Leap From Suspected Dogfighting Operation to Couch Potato\nDecember 1, 2026\nAfter their rescue, Toad got medical care.\nOn May 2, 2026, he was adopted.";
+ assert.equal(aspcaVisiblePublishedDate(text,"Toadâ€™s Leap From Suspected Dogfighting Operation to Couch Potato"),"December 1, 2026");
+});
+test("ASPCA fallback ignores story dates and pages missing headline",()=>{
+ assert.equal(aspcaVisiblePublishedDate("Toad's Leap\nToad was adopted on May 2, 2026.","Toad's Leap"),"");
+ assert.equal(aspcaVisiblePublishedDate("Site menu\nDecember 1, 2026\nOther story","Toad's Leap"),"");
 });
